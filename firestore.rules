@@ -1,0 +1,88 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Replace the placeholder emails below with your 2 real Gmail addresses
+    // before publishing in Firebase Console -> Firestore Database -> Rules.
+    function isAllowedSpouse() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in [
+          'oguzhannnoz@gmail.com',
+          'spouse2@gmail.com'
+        ];
+    }
+
+    function isValidPaidBy(val) {
+      return val in ['partner_1', 'partner_2', 'shared'];
+    }
+
+    match /users/{uid} {
+      allow read: if isAllowedSpouse();
+      allow write: if isAllowedSpouse() && request.auth.uid == uid;
+    }
+
+    match /transactions/{txId} {
+      allow read, delete: if isAllowedSpouse();
+      allow create, update: if isAllowedSpouse()
+        && request.resource.data.amountKurus is int
+        && request.resource.data.amountKurus > 0
+        && request.resource.data.type in ['income', 'expense']
+        && request.resource.data.nature in ['fixed', 'variable']
+        && isValidPaidBy(request.resource.data.paidBy)
+        && request.resource.data.billingMonth.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    match /installments/{planId} {
+      allow read, delete: if isAllowedSpouse();
+      allow create, update: if isAllowedSpouse()
+        && request.resource.data.totalAmountKurus is int
+        && request.resource.data.totalAmountKurus > 0
+        && request.resource.data.installmentCount is int
+        && request.resource.data.installmentCount >= 2
+        && request.resource.data.installmentCount <= 36
+        && isValidPaidBy(request.resource.data.paidBy)
+        && request.resource.data.startMonth.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    match /recurring_templates/{templateId} {
+      allow read, delete: if isAllowedSpouse();
+      allow create, update: if isAllowedSpouse()
+        && request.resource.data.amountKurus is int
+        && request.resource.data.amountKurus > 0
+        && request.resource.data.type in ['income', 'expense']
+        && isValidPaidBy(request.resource.data.paidBy);
+    }
+
+    match /wedding_goal/{docId} {
+      allow read, delete: if isAllowedSpouse();
+      allow create, update: if isAllowedSpouse()
+        && request.resource.data.targetCurrency in ['TRY', 'USD', 'EUR', 'XAU_GRAM']
+        && request.resource.data.targetAmount is number
+        && request.resource.data.targetAmount > 0
+        && request.resource.data.weddingDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    match /savings/{savingId} {
+      allow read, delete: if isAllowedSpouse();
+      allow create, update: if isAllowedSpouse()
+        && request.resource.data.assetType in ['TRY', 'USD', 'EUR', 'XAU_GRAM']
+        && request.resource.data.quantity is number
+        && request.resource.data.quantity > 0
+        && request.resource.data.entryType in ['deposit', 'withdrawal']
+        && isValidPaidBy(request.resource.data.owner);
+    }
+
+    match /family_settings/{docId} {
+      allow read, write: if isAllowedSpouse();
+    }
+
+    match /market_rates/{docId} {
+      allow read, write: if isAllowedSpouse();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
