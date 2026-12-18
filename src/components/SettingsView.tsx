@@ -1,12 +1,18 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, LogOut, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, Download, LogOut, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { tr } from '@/i18n';
 import { useAuth } from '@/lib/auth-context';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, getPaidByLabel } from '@/lib/categories';
 import {
+  buildSavingsCsv,
+  buildTransactionsCsv,
+  downloadCsvFile,
+} from '@/lib/export';
+import {
   formatKurusTRY,
+  getTodayIsoDate,
   parseLocalizedAmountToKurus,
   parseLocalizedQuantity,
 } from '@/lib/finance';
@@ -24,6 +30,8 @@ const TARGET_CURRENCIES: readonly AssetType[] = ['TRY', 'XAU_GRAM', 'USD', 'EUR'
 export function SettingsView() {
   const { user, signOutUser } = useAuth();
   const {
+    transactions,
+    savings,
     settings,
     weddingGoal,
     rates,
@@ -511,6 +519,42 @@ export function SettingsView() {
             ))}
           </ul>
         )}
+      </section>
+
+      {/* CSV Data Backup */}
+      <section className="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+        <div>
+          <h3 className="text-sm font-bold text-slate-900">
+            {tr.settings.exportSection}
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {tr.settings.exportDescription}
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const csv = buildTransactionsCsv(transactions, settings);
+              downloadCsvFile(`ozfamily-islemler-${getTodayIsoDate()}.csv`, csv);
+            }}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-800 hover:bg-slate-100 transition"
+          >
+            <Download className="h-4 w-4" />
+            <span>{tr.settings.exportTransactionsButton}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const csv = buildSavingsCsv(savings, settings);
+              downloadCsvFile(`ozfamily-birikimler-${getTodayIsoDate()}.csv`, csv);
+            }}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-800 hover:bg-slate-100 transition"
+          >
+            <Download className="h-4 w-4" />
+            <span>{tr.settings.exportSavingsButton}</span>
+          </button>
+        </div>
       </section>
 
       {user && (

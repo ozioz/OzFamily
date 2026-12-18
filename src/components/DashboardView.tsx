@@ -4,7 +4,9 @@ import { ArrowRight, Gem, TrendingDown, TrendingUp } from 'lucide-react';
 import { tr } from '@/i18n';
 import { getCategoryIcon, getPaidByLabel } from '@/lib/categories';
 import {
+  calculateCategoryBreakdown,
   calculateMonthlyCashFlow,
+  calculateMonthlyWeddingContribution,
   calculateWeddingGoalSummary,
   formatAssetAmount,
   formatKurusTRY,
@@ -21,7 +23,16 @@ export function DashboardView({
     useBudget();
 
   const cashFlow = calculateMonthlyCashFlow(transactions, selectedMonth);
+  const categoryBreakdown = calculateCategoryBreakdown(
+    transactions,
+    selectedMonth
+  ).slice(0, 5);
   const weddingSummary = calculateWeddingGoalSummary(weddingGoal, savings, rates);
+  const weddingMonthAddedKurus = calculateMonthlyWeddingContribution(
+    savings,
+    selectedMonth,
+    rates
+  );
 
   const monthTransactions = transactions
     .filter((tx) => tx.billingMonth === selectedMonth)
@@ -153,6 +164,42 @@ export function DashboardView({
         </section>
       )}
 
+      {/* Category Expense Breakdown */}
+      {categoryBreakdown.length > 0 && (
+        <section className="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-3">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            {tr.dashboard.categoryBreakdownTitle}
+          </h2>
+          <ul className="space-y-2.5">
+            {categoryBreakdown.map((item) => {
+              const Icon = getCategoryIcon(item.category);
+              return (
+                <li key={item.category} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Icon className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                      <span className="font-semibold text-slate-800 truncate">
+                        {tr.categories[item.category]}
+                      </span>
+                      <span className="text-slate-400">%{item.percentage}</span>
+                    </div>
+                    <span className="font-bold text-slate-900 shrink-0">
+                      {formatKurusTRY(item.totalKurus)}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-teal-600 transition-all duration-300"
+                      style={{ width: `${item.percentage}%` }}
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {/* Compact Wedding Goal Card */}
       <button
         type="button"
@@ -210,6 +257,14 @@ export function DashboardView({
                 )}
           </span>
         </div>
+        {weddingMonthAddedKurus !== 0 && (
+          <p className="mt-1.5 text-[11px] font-semibold text-emerald-700">
+            {tr.dashboard.weddingThisMonthAdded.replace(
+              '{amount}',
+              formatKurusTRY(weddingMonthAddedKurus, { showSign: true })
+            )}
+          </p>
+        )}
       </button>
 
       {/* Recent Transactions */}

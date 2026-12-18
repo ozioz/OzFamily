@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   addMonths,
   buildInstallmentTransactions,
+  calculateActiveInstallmentsSummary,
+  calculateCategoryBreakdown,
   calculateMonthlyCashFlow,
+  calculateMonthlyWeddingContribution,
   calculateWeddingGoalSummary,
   convertAssetToTryKurus,
+  formatKurusForInput,
   formatKurusTRY,
   parseLocalizedAmountToKurus,
   parseLocalizedQuantity,
@@ -314,5 +318,164 @@ describe('calculateWeddingGoalSummary', () => {
     expect(summary.remainingMonths).toBe(5);
     expect(summary.monthlyMinimumRequiredKurus).toBe(2000000); // 20.000 TRY / month
     expect(summary.monthlyMinimumInTargetCurrency).toBeCloseTo(6.667, 2);
+  });
+});
+
+describe('formatKurusForInput', () => {
+  it('formats integer kurus into Turkish editable decimal string and round-trips', () => {
+    expect(formatKurusForInput(125050)).toBe('1250,50');
+    expect(formatKurusForInput(125000)).toBe('1250');
+    expect(formatKurusForInput(105)).toBe('1,05');
+    expect(parseLocalizedAmountToKurus(formatKurusForInput(98765))).toBe(98765);
+  });
+});
+
+describe('calculateCategoryBreakdown', () => {
+  it('aggregates expenses by category sorted descending and excludes income', () => {
+    const txs: TransactionDoc[] = [
+      {
+        id: '1',
+        type: 'income',
+        nature: 'fixed',
+        category: 'salary',
+        title: 'Maaş',
+        amountKurus: 5000000,
+        paidBy: 'partner_1',
+        billingMonth: '2026-12',
+        date: '2026-12-01',
+        installmentPlanId: null,
+        installmentIndex: null,
+        totalInstallments: null,
+        createdBy: 'u1',
+        createdAt: 1,
+      },
+      {
+        id: '2',
+        type: 'expense',
+        nature: 'variable',
+        category: 'grocery',
+        title: 'Migros',
+        amountKurus: 300000,
+        paidBy: 'shared',
+        billingMonth: '2026-12',
+        date: '2026-12-05',
+        installmentPlanId: null,
+        installmentIndex: null,
+        totalInstallments: null,
+        createdBy: 'u1',
+        createdAt: 2,
+      },
+      {
+        id: '3',
+        type: 'expense',
+        nature: 'fixed',
+        category: 'rent',
+        title: 'Kira',
+        amountKurus: 700000,
+        paidBy: 'shared',
+        billingMonth: '2026-12',
+        date: '2026-12-02',
+        installmentPlanId: null,
+        installmentIndex: null,
+        totalInstallments: null,
+        createdBy: 'u1',
+        createdAt: 3,
+      },
+    ];
+
+    const breakdown = calculateCategoryBreakdown(txs, '2026-12');
+    expect(breakdown).toEqual([
+      { category: 'rent', totalKurus: 700000, count: 1, percentage: 70 },
+      { category: 'grocery', totalKurus: 300000, count: 1, percentage: 30 },
+    ]);
+    expect(calculateCategoryBreakdown(txs, '2026-11')).toEqual([]);
+  });
+});
+
+describe('calculateActiveInstallmentsSummary', () => {
+  it('computes remaining debt and excludes already-completed plans', () => {
+    const activePlan: InstallmentPlanDoc = {
+      id: 'p_active',
+      title: 'Buzdolabı',
+      category: 'installment',
+      totalAmountKurus: 90000,
+      installmentCount: 3,
+      startMonth: '2026-11',
+      paidBy: 'shared',
+      createdBy: 'u1',
+      createdAt: 1,
+    };
+    const completedPlan: InstallmentPlanDoc = {
+      id: 'p_done',
+      title: 'Eski Taksit',
+      category: 'installment',
+      totalAmountKurus: 40000,
+      installmentCount: 2,
+      startMonth: '2026-09',
+      paidBy: 'partner_1',
+      createdBy: 'u1',
+      createdAt: 1,
+    };
+
+    const txs = [
+      ...buildInstallmentTransactions(activePlan, '2026-11-10'),
+      ...buildInstallmentTransactions(completedPlan, '2026-09-10'),
+    ];
+
+    const summary = calculateActiveInstallmentsSummary(
+      [activePlan, completedPlan],
+      txs,
+      '2026-12'
+    );
+    expect(summary.activePlanCount).toBe(1);
+    expect(summary.totalRemainingKurus).toBe(60000);
+    expect(summary.items[0]).toMatchObject({
+      planId: 'p_active',
+      remainingCount: 2,
+      totalCount: 3,
+      remainingKurus: 60000,
+      endMonth: '2027-01',
+    });
+  });
+});
+
+describe('calculateMonthlyWeddingContribution', () => {
+  it('sums deposits minus withdrawals for the given month in TRY kurus', () => {
+    const entries: SavingEntryDoc[] = [
+      {
+        id: 's1',
+        assetType: 'XAU_GRAM',
+        quantity: 2, // +6.000 TRY
+        entryType: 'deposit',
+        owner: 'shared',
+        date: '2026-12-10',
+        createdBy: 'u1',
+        createdAt: 1,
+      },
+      {
+        id: 's2',
+        assetType: 'TRY',
+        quantity: 1000, // -1.000 TRY
+        entryType: 'withdrawal',
+        owner: 'shared',
+        date: '2026-12-15',
+        createdBy: 'u1',
+        createdAt: 2,
+      },
+      {
+        id: 's3',
+        assetType: 'USD',
+        quantity: 100, // previous month, ignored
+        entryType: 'deposit',
+        owner: 'partner_1',
+        date: '2026-11-20',
+        createdBy: 'u1',
+        createdAt: 3,
+      },
+    ];
+
+    expect(
+      calculateMonthlyWeddingContribution(entries, '2026-12', SAMPLE_RATES)
+    ).toBe(500000); // 5.000 TRY
   });
 });

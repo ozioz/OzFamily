@@ -12,7 +12,8 @@
 ## 2. Core Modules
 - `src/types/budget.ts` — Domain types (integer kuruş `amountKurus`, installments, recurring templates, wedding goal, multi-currency savings, market rates)
 - `src/i18n/tr.ts` — Centralized Turkish UI dictionary (zero hardcoded Turkish strings in JSX)
-- `src/lib/finance.ts` — Pure calculation engine (Turkish decimal normalization, exact kuruş installment splitting, cash-flow projection, multi-currency wedding summary)
+- `src/lib/finance.ts` — Pure calculation engine (Turkish decimal normalization, exact kuruş installment splitting, cash-flow projection, category breakdown, active installments summary, multi-currency wedding summary & monthly contributions)
+- `src/lib/export.ts` — UTF-8 BOM Excel-safe CSV exporter with formula-injection neutralization
 - `src/lib/rates.ts` — Pure rate parsers for Trunçgil (`today.json`) and secondary fallback (`open.er-api.com` + `api.gold-api.com`)
 - `src/lib/auth.ts` & `src/lib/auth-context.tsx` — Fail-closed email whitelist check, partner role resolution, standalone PWA redirect handling
 - `src/lib/store.tsx` — Unified `BudgetProvider` wrapping real-time Firestore listeners and atomic `writeBatch` operations

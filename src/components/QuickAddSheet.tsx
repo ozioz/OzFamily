@@ -6,12 +6,18 @@ import { tr } from '@/i18n';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/lib/categories';
 import {
   addMonths,
+  formatKurusForInput,
   formatKurusTRY,
   getTodayIsoDate,
   parseLocalizedAmountToKurus,
 } from '@/lib/finance';
 import { useBudget } from '@/lib/store';
-import type { ExpenseNature, PaidBy, TransactionCategory } from '@/types/budget';
+import type {
+  ExpenseNature,
+  PaidBy,
+  TransactionCategory,
+  TransactionDoc,
+} from '@/types/budget';
 
 type EntryMode = 'expense' | 'income' | 'installment';
 
@@ -20,11 +26,20 @@ const QUICK_INSTALLMENT_COUNTS = [3, 6, 9, 12] as const;
 export function QuickAddSheet({
   isOpen,
   onClose,
+  editingTransaction = null,
 }: {
   isOpen: boolean;
   onClose: () => void;
+  editingTransaction?: TransactionDoc | null;
 }) {
-  const { selectedMonth, settings, addTransaction, addInstallmentPlan } = useBudget();
+  const {
+    selectedMonth,
+    settings,
+    addTransaction,
+    updateTransaction,
+    addInstallmentPlan,
+  } = useBudget();
+  const isEditing = Boolean(editingTransaction);
 
   const [mode, setMode] = useState<EntryMode>('expense');
   const [amountRaw, setAmountRaw] = useState('');
@@ -43,8 +58,24 @@ export function QuickAddSheet({
     if (!isOpen) {
       return;
     }
-    setPaidBy(settings.activePartner);
-    setDate(getTodayIsoDate());
+    if (editingTransaction) {
+      setMode(editingTransaction.type);
+      setAmountRaw(formatKurusForInput(editingTransaction.amountKurus));
+      setNature(editingTransaction.nature);
+      setPaidBy(editingTransaction.paidBy);
+      setCategory(editingTransaction.category);
+      setTitle(editingTransaction.title);
+      setDate(editingTransaction.date);
+    } else {
+      setMode('expense');
+      setAmountRaw('');
+      setNature('variable');
+      setPaidBy(settings.activePartner);
+      setCategory('grocery');
+      setTitle('');
+      setDate(getTodayIsoDate());
+      setCustomCountRaw('');
+    }
     setErrorMessage(null);
     setIsSubmitting(false);
 
@@ -55,7 +86,7 @@ export function QuickAddSheet({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, settings.activePartner]);
+  }, [isOpen, onClose, settings.activePartner, editingTransaction]);
 
   if (!isOpen) {
     return null;
@@ -122,7 +153,18 @@ export function QuickAddSheet({
     setErrorMessage(null);
 
     try {
-      if (mode === 'installment') {
+      if (editingTransaction) {
+        updateTransaction(editingTransaction.id, {
+          type: mode === 'income' ? 'income' : 'expense',
+          nature: mode === 'income' ? 'fixed' : nature,
+          category,
+          title,
+          amountKurus: parsedAmountKurus,
+          paidBy,
+          billingMonth: editingTransaction.billingMonth,
+          date,
+        });
+      } else if (mode === 'installment') {
         addInstallmentPlan({
           title,
           category,
@@ -172,7 +214,7 @@ export function QuickAddSheet({
 
         <div className="flex items-center justify-between mb-4">
           <h2 id="quick-add-sheet-title" className="text-base font-bold text-slate-900">
-            {tr.quickAdd.sheetTitle}
+            {isEditing ? tr.quickAdd.editSheetTitle : tr.quickAdd.sheetTitle}
           </h2>
           <button
             type="button"
@@ -186,8 +228,13 @@ export function QuickAddSheet({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Segmented Mode Selector */}
-          <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
-            {(['expense', 'income', 'installment'] as const).map((item) => (
+          <div
+            className={`grid ${isEditing ? 'grid-cols-2' : 'grid-cols-3'} gap-1.5 bg-slate-100 p-1 rounded-xl`}
+          >
+            {(isEditing
+              ? (['expense', 'income'] as const)
+              : (['expense', 'income', 'installment'] as const)
+            ).map((item) => (
               <button
                 key={item}
                 type="button"
@@ -428,7 +475,11 @@ export function QuickAddSheet({
             disabled={isSubmitting}
             className="w-full min-h-[50px] rounded-2xl bg-teal-700 text-white text-base font-bold shadow-md shadow-teal-700/20 hover:bg-teal-800 active:scale-[0.99] disabled:opacity-60 transition"
           >
-            {isSubmitting ? tr.quickAdd.savingButton : tr.quickAdd.saveButton}
+            {isSubmitting
+              ? tr.quickAdd.savingButton
+              : isEditing
+                ? tr.quickAdd.updateButton
+                : tr.quickAdd.saveButton}
           </button>
         </form>
       </div>

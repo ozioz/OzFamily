@@ -1,10 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, CreditCard, Pencil, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { QuickAddSheet } from '@/components/QuickAddSheet';
 import { tr } from '@/i18n';
 import { getCategoryIcon, getPaidByLabel } from '@/lib/categories';
-import { formatKurusTRY } from '@/lib/finance';
+import {
+  calculateActiveInstallmentsSummary,
+  formatBillingMonthLabel,
+  formatKurusTRY,
+} from '@/lib/finance';
 import { useBudget } from '@/lib/store';
 import type { PaidBy, TransactionDoc } from '@/types/budget';
 
@@ -14,6 +19,7 @@ type PartnerFilter = 'all' | PaidBy;
 export function TransactionsView() {
   const {
     transactions,
+    installments,
     recurringTemplates,
     selectedMonth,
     settings,
@@ -24,8 +30,16 @@ export function TransactionsView() {
 
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [partnerFilter, setPartnerFilter] = useState<PartnerFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [editingTx, setEditingTx] = useState<TransactionDoc | null>(null);
   const [pendingInstallmentDelete, setPendingInstallmentDelete] =
     useState<TransactionDoc | null>(null);
+
+  const activeInstallments = calculateActiveInstallmentsSummary(
+    installments,
+    transactions,
+    selectedMonth
+  );
 
   const monthTransactions = transactions
     .filter((tx) => tx.billingMonth === selectedMonth)
@@ -40,6 +54,8 @@ export function TransactionsView() {
     (tpl) => !appliedTemplateIds.has(tpl.id)
   ).length;
 
+  const normalizedQuery = searchQuery.trim().toLocaleLowerCase('tr-TR');
+
   const filtered = monthTransactions.filter((tx) => {
     if (typeFilter === 'income' && tx.type !== 'income') {
       return false;
@@ -53,8 +69,27 @@ export function TransactionsView() {
     if (partnerFilter !== 'all' && tx.paidBy !== partnerFilter) {
       return false;
     }
+    if (normalizedQuery) {
+      const titleMatch = tx.title.toLocaleLowerCase('tr-TR').includes(normalizedQuery);
+      const categoryMatch = tr.categories[tx.category]
+        .toLocaleLowerCase('tr-TR')
+        .includes(normalizedQuery);
+      if (!titleMatch && !categoryMatch) {
+        return false;
+      }
+    }
     return true;
   });
+
+  let filteredIncomeKurus = 0;
+  let filteredExpenseKurus = 0;
+  for (const tx of filtered) {
+    if (tx.type === 'income') {
+      filteredIncomeKurus += tx.amountKurus;
+    } else {
+      filteredExpenseKurus += tx.amountKurus;
+    }
+  }
 
   const handleDeleteClick = (tx: TransactionDoc) => {
     if (tx.installmentPlanId) {
@@ -99,8 +134,68 @@ export function TransactionsView() {
         )}
       </div>
 
-      {/* Filters */}
+      {/* Active Installments Summary */}
+      {activeInstallments.activePlanCount > 0 && (
+        <section className="bg-amber-50/80 rounded-2xl p-4 border border-amber-200/80 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CreditCard className="h-4 w-4 text-amber-700 shrink-0" />
+              <h3 className="text-xs font-bold text-amber-900">
+                {tr.transactions.activeInstallmentsTitle.replace(
+                  '{count}',
+                  String(activeInstallments.activePlanCount)
+                )}
+              </h3>
+            </div>
+            <span className="text-xs font-extrabold text-amber-900">
+              {tr.transactions.activeInstallmentsRemaining.replace(
+                '{amount}',
+                formatKurusTRY(activeInstallments.totalRemainingKurus)
+              )}
+            </span>
+          </div>
+
+          <ul className="space-y-1.5">
+            {activeInstallments.items.map((item) => (
+              <li
+                key={item.planId}
+                className="flex items-center justify-between gap-2 rounded-xl bg-white/80 px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-slate-900 truncate">{item.title}</p>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {tr.transactions.installmentRemainingBadge
+                      .replace('{remaining}', String(item.remainingCount))
+                      .replace('{total}', String(item.totalCount))}{' '}
+                    •{' '}
+                    {tr.transactions.installmentEndsLabel.replace(
+                      '{month}',
+                      formatBillingMonthLabel(item.endMonth)
+                    )}
+                  </p>
+                </div>
+                <span className="font-bold text-slate-900 shrink-0">
+                  {formatKurusTRY(item.remainingKurus)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* Search & Filters */}
       <div className="space-y-2">
+        <div className="relative">
+          <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            aria-label={tr.transactions.searchAria}
+            placeholder={tr.transactions.searchPlaceholder}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full min-h-[44px] rounded-xl border border-slate-200 bg-white pl-10 pr-3 py-2 text-base text-slate-900 focus:border-teal-600 focus:outline-none"
+          />
+        </div>
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {(['all', 'fixed', 'variable', 'income'] as const).map((f) => (
             <button
@@ -140,6 +235,29 @@ export function TransactionsView() {
               {chip.label}
             </button>
           ))}
+        </div>
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-100/80 px-3 py-2 text-xs font-semibold text-slate-700">
+          <span>
+            {tr.transactions.filteredSummary.replace('{count}', String(filtered.length))}
+          </span>
+          <div className="flex items-center gap-3">
+            {filteredIncomeKurus > 0 && (
+              <span className="text-emerald-700">
+                {tr.transactions.filteredIncomeTotal.replace(
+                  '{amount}',
+                  formatKurusTRY(filteredIncomeKurus)
+                )}
+              </span>
+            )}
+            {filteredExpenseKurus > 0 && (
+              <span className="text-slate-900">
+                {tr.transactions.filteredExpenseTotal.replace(
+                  '{amount}',
+                  formatKurusTRY(filteredExpenseKurus)
+                )}
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -187,9 +305,9 @@ export function TransactionsView() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-0.5 shrink-0">
                     <span
-                      className={`text-sm font-bold ${
+                      className={`text-sm font-bold mr-1 ${
                         tx.type === 'income' ? 'text-emerald-700' : 'text-slate-900'
                       }`}
                     >
@@ -197,6 +315,14 @@ export function TransactionsView() {
                         ? formatKurusTRY(tx.amountKurus, { showSign: true })
                         : formatKurusTRY(-tx.amountKurus)}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => setEditingTx(tx)}
+                      aria-label={tr.transactions.editAria}
+                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-teal-700 hover:bg-teal-50 transition"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteClick(tx)}
@@ -268,6 +394,11 @@ export function TransactionsView() {
           </div>
         </div>
       )}
+      <QuickAddSheet
+        isOpen={Boolean(editingTx)}
+        editingTransaction={editingTx}
+        onClose={() => setEditingTx(null)}
+      />
     </div>
   );
 }

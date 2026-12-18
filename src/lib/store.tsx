@@ -116,6 +116,7 @@ export interface BudgetContextValue {
   refreshLiveRates: (options?: { force?: boolean }) => Promise<boolean>;
   setSelectedMonth: (month: string) => void;
   addTransaction: (input: AddTransactionInput) => void;
+  updateTransaction: (txId: string, input: AddTransactionInput) => void;
   deleteTransaction: (txId: string) => void;
   addInstallmentPlan: (input: AddInstallmentInput) => void;
   deleteInstallmentPlan: (planId: string) => void;
@@ -123,6 +124,7 @@ export interface BudgetContextValue {
   deleteRecurringTemplate: (templateId: string) => void;
   applyRecurringTemplatesToMonth: (billingMonth: string) => number;
   addSavingEntry: (input: AddSavingEntryInput) => void;
+  updateSavingEntry: (savingId: string, input: AddSavingEntryInput) => void;
   deleteSavingEntry: (savingId: string) => void;
   updateWeddingGoal: (
     patch: Pick<WeddingGoalDoc, 'targetAmount' | 'targetCurrency' | 'weddingDate'>
@@ -503,6 +505,47 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
     [isRemoteMode]
   );
 
+  const updateTransaction = useCallback(
+    (txId: string, input: AddTransactionInput) => {
+      const patch = {
+        type: input.type,
+        nature: input.type === 'income' ? ('fixed' as const) : input.nature,
+        category: input.category,
+        title: input.title.trim() || tr.categories[input.category],
+        amountKurus: input.amountKurus,
+        paidBy: input.paidBy,
+        billingMonth: input.billingMonth,
+        date: input.date,
+        note: input.note?.trim() ?? '',
+      };
+
+      if (isRemoteMode) {
+        const db = getFirebaseDb();
+        if (!db) {
+          return;
+        }
+        void setDoc(doc(db, 'transactions', txId), patch, { merge: true }).catch(
+          (err: unknown) => setSyncError(mapFirestoreError(err))
+        );
+        return;
+      }
+
+      setState((prev) => ({
+        ...prev,
+        transactions: prev.transactions.map((tx) =>
+          tx.id === txId
+            ? {
+                ...tx,
+                ...patch,
+                note: patch.note || undefined,
+              }
+            : tx
+        ),
+      }));
+    },
+    [isRemoteMode]
+  );
+
   const addInstallmentPlan = useCallback(
     (input: AddInstallmentInput) => {
       const planId = generateId('inst');
@@ -747,6 +790,46 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
     [isRemoteMode]
   );
 
+  const updateSavingEntry = useCallback(
+    (savingId: string, input: AddSavingEntryInput) => {
+      const patch = {
+        assetType: input.assetType,
+        quantity: input.quantity,
+        entryType: input.entryType,
+        owner: input.owner,
+        location: input.location?.trim() ?? '',
+        date: input.date,
+        note: input.note?.trim() ?? '',
+      };
+
+      if (isRemoteMode) {
+        const db = getFirebaseDb();
+        if (!db) {
+          return;
+        }
+        void setDoc(doc(db, 'savings', savingId), patch, { merge: true }).catch(
+          (err: unknown) => setSyncError(mapFirestoreError(err))
+        );
+        return;
+      }
+
+      setState((prev) => ({
+        ...prev,
+        savings: prev.savings.map((entry) =>
+          entry.id === savingId
+            ? {
+                ...entry,
+                ...patch,
+                location: patch.location || undefined,
+                note: patch.note || undefined,
+              }
+            : entry
+        ),
+      }));
+    },
+    [isRemoteMode]
+  );
+
   const updateWeddingGoal = useCallback(
     (patch: Pick<WeddingGoalDoc, 'targetAmount' | 'targetCurrency' | 'weddingDate'>) => {
       const nextGoal: WeddingGoalDoc = {
@@ -942,6 +1025,7 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
       refreshLiveRates,
       setSelectedMonth,
       addTransaction,
+      updateTransaction,
       deleteTransaction,
       addInstallmentPlan,
       deleteInstallmentPlan,
@@ -949,6 +1033,7 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
       deleteRecurringTemplate,
       applyRecurringTemplatesToMonth,
       addSavingEntry,
+      updateSavingEntry,
       deleteSavingEntry,
       updateWeddingGoal,
       updateRates,
@@ -964,6 +1049,7 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
       clearSyncError,
       refreshLiveRates,
       addTransaction,
+      updateTransaction,
       deleteTransaction,
       addInstallmentPlan,
       deleteInstallmentPlan,
@@ -971,6 +1057,7 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
       deleteRecurringTemplate,
       applyRecurringTemplatesToMonth,
       addSavingEntry,
+      updateSavingEntry,
       deleteSavingEntry,
       updateWeddingGoal,
       updateRates,

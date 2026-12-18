@@ -1,18 +1,20 @@
 'use client';
 
 import { useState } from 'react';
-import { Calendar, Coins, Gem, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Calendar, Coins, Gem, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { tr } from '@/i18n';
 import { getPaidByLabel } from '@/lib/categories';
 import {
+  calculateMonthlyWeddingContribution,
   calculateWeddingGoalSummary,
   formatAssetAmount,
   formatKurusTRY,
+  getCurrentBillingMonth,
   getTodayIsoDate,
   parseLocalizedQuantity,
 } from '@/lib/finance';
 import { useBudget } from '@/lib/store';
-import type { AssetType, PaidBy } from '@/types/budget';
+import type { AssetType, PaidBy, SavingEntryDoc } from '@/types/budget';
 
 const ASSET_ORDER: readonly AssetType[] = ['XAU_GRAM', 'USD', 'EUR', 'TRY'];
 
@@ -25,10 +27,13 @@ export function WeddingView() {
     isRefreshingRates,
     refreshLiveRates,
     addSavingEntry,
+    updateSavingEntry,
     deleteSavingEntry,
   } = useBudget();
 
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingSavingId, setEditingSavingId] = useState<string | null>(null);
+  const [editingOriginalDate, setEditingOriginalDate] = useState<string | null>(null);
   const [entryType, setEntryType] = useState<'deposit' | 'withdrawal'>('deposit');
   const [assetType, setAssetType] = useState<AssetType>('XAU_GRAM');
   const [quantityRaw, setQuantityRaw] = useState('');
@@ -38,6 +43,11 @@ export function WeddingView() {
   const [rateRefreshNotice, setRateRefreshNotice] = useState<string | null>(null);
 
   const summary = calculateWeddingGoalSummary(weddingGoal, savings, rates);
+  const thisMonthContributionKurus = calculateMonthlyWeddingContribution(
+    savings,
+    getCurrentBillingMonth(),
+    rates
+  );
 
   const rateSourceLabel =
     rates.source === 'live'
@@ -62,6 +72,30 @@ export function WeddingView() {
     }
   };
 
+  const resetSavingForm = () => {
+    setEditingSavingId(null);
+    setEditingOriginalDate(null);
+    setEntryType('deposit');
+    setAssetType('XAU_GRAM');
+    setQuantityRaw('');
+    setOwner('shared');
+    setLocation('');
+    setErrorMessage(null);
+    setIsFormOpen(false);
+  };
+
+  const handleStartEditSaving = (entry: SavingEntryDoc) => {
+    setEditingSavingId(entry.id);
+    setEditingOriginalDate(entry.date);
+    setEntryType(entry.entryType);
+    setAssetType(entry.assetType);
+    setQuantityRaw(String(entry.quantity).replace('.', ','));
+    setOwner(entry.owner);
+    setLocation(entry.location ?? '');
+    setErrorMessage(null);
+    setIsFormOpen(true);
+  };
+
   const handleAddSaving = (event: React.FormEvent) => {
     event.preventDefault();
     const quantity = parseLocalizedQuantity(quantityRaw);
@@ -70,19 +104,27 @@ export function WeddingView() {
       return;
     }
 
-    addSavingEntry({
-      assetType,
-      quantity,
-      entryType,
-      owner,
-      location,
-      date: getTodayIsoDate(),
-    });
+    if (editingSavingId) {
+      updateSavingEntry(editingSavingId, {
+        assetType,
+        quantity,
+        entryType,
+        owner,
+        location,
+        date: editingOriginalDate ?? getTodayIsoDate(),
+      });
+    } else {
+      addSavingEntry({
+        assetType,
+        quantity,
+        entryType,
+        owner,
+        location,
+        date: getTodayIsoDate(),
+      });
+    }
 
-    setQuantityRaw('');
-    setLocation('');
-    setErrorMessage(null);
-    setIsFormOpen(false);
+    resetSavingForm();
   };
 
   return (
@@ -200,6 +242,19 @@ export function WeddingView() {
             </div>
           )}
         </div>
+
+        <div className="flex items-center justify-between text-xs rounded-xl bg-white/80 border border-amber-200/60 px-3 py-2">
+          <span className="text-slate-600 font-medium">
+            {tr.wedding.thisMonthContributionLabel}
+          </span>
+          <span
+            className={`font-bold ${
+              thisMonthContributionKurus >= 0 ? 'text-emerald-700' : 'text-rose-600'
+            }`}
+          >
+            {formatKurusTRY(thisMonthContributionKurus, { showSign: true })}
+          </span>
+        </div>
       </section>
 
       {/* Portfolio Asset Breakdown */}
@@ -208,7 +263,13 @@ export function WeddingView() {
           <h3 className="text-sm font-bold text-slate-900">{tr.wedding.portfolioTitle}</h3>
           <button
             type="button"
-            onClick={() => setIsFormOpen((prev) => !prev)}
+            onClick={() => {
+              if (isFormOpen) {
+                resetSavingForm();
+              } else {
+                setIsFormOpen(true);
+              }
+            }}
             className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-teal-700 text-white px-3.5 text-xs font-bold shadow-xs hover:bg-teal-800 active:scale-95 transition"
           >
             <Plus className="h-4 w-4" />
@@ -222,7 +283,9 @@ export function WeddingView() {
             className="bg-white rounded-2xl p-4 border border-teal-200 shadow-sm space-y-3"
           >
             <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold text-slate-900">{tr.wedding.formTitle}</h4>
+              <h4 className="text-sm font-bold text-slate-900">
+                {editingSavingId ? tr.wedding.editFormTitle : tr.wedding.formTitle}
+              </h4>
               <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
                 {(['deposit', 'withdrawal'] as const).map((kind) => (
                   <button
@@ -338,12 +401,25 @@ export function WeddingView() {
               </p>
             )}
 
-            <button
-              type="submit"
-              className="w-full min-h-[48px] rounded-xl bg-teal-700 text-white text-sm font-bold hover:bg-teal-800 transition"
-            >
-              {tr.wedding.saveEntryButton}
-            </button>
+            <div className="flex gap-2">
+              {editingSavingId && (
+                <button
+                  type="button"
+                  onClick={resetSavingForm}
+                  className="min-h-[48px] px-4 rounded-xl border border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-50 transition"
+                >
+                  {tr.wedding.cancelEditButton}
+                </button>
+              )}
+              <button
+                type="submit"
+                className="flex-1 min-h-[48px] rounded-xl bg-teal-700 text-white text-sm font-bold hover:bg-teal-800 transition"
+              >
+                {editingSavingId
+                  ? tr.wedding.updateEntryButton
+                  : tr.wedding.saveEntryButton}
+              </button>
+            </div>
           </form>
         )}
 
@@ -414,14 +490,24 @@ export function WeddingView() {
                     {entry.location ? ` • ${entry.location}` : ''}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => deleteSavingEntry(entry.id)}
-                  aria-label={tr.wedding.deleteEntryAria}
-                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleStartEditSaving(entry)}
+                    aria-label={tr.wedding.editEntryAria}
+                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-teal-700 hover:bg-teal-50 transition"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteSavingEntry(entry.id)}
+                    aria-label={tr.wedding.deleteEntryAria}
+                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

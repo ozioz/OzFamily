@@ -1,12 +1,16 @@
 import { tr } from '@/i18n';
 import type {
+  ActiveInstallmentItem,
+  ActiveInstallmentsSummary,
   AssetHoldingSummary,
   AssetType,
+  CategoryBreakdownItem,
   InstallmentPlanDoc,
   MarketRates,
   MonthlyCashFlowSummary,
   PaidBy,
   SavingEntryDoc,
+  TransactionCategory,
   TransactionDoc,
   WeddingGoalDoc,
   WeddingGoalSummary,
@@ -462,4 +466,136 @@ export function calculateWeddingGoalSummary(
     monthlyMinimumInTargetCurrency,
     holdings,
   };
+}
+
+/**
+ * Formats integer kurus into a plain Turkish editable string without thousand dots.
+ * Examples: 125050 -> "1250,50", 125000 -> "1250".
+ */
+export function formatKurusForInput(amountKurus: number): string {
+  const absKurus = Math.abs(Math.round(amountKurus));
+  const whole = Math.floor(absKurus / 100);
+  const cents = absKurus % 100;
+  if (cents === 0) {
+    return String(whole);
+  }
+  return `${whole},${String(cents).padStart(2, '0')}`;
+}
+
+/**
+ * Aggregates expense transactions for a billing month by category, sorted descending.
+ */
+export function calculateCategoryBreakdown(
+  transactions: TransactionDoc[],
+  billingMonth: string
+): CategoryBreakdownItem[] {
+  const totals = new Map<TransactionCategory, { totalKurus: number; count: number }>();
+  let grandTotalKurus = 0;
+
+  for (const tx of transactions) {
+    if (tx.billingMonth !== billingMonth || tx.type !== 'expense') {
+      continue;
+    }
+    grandTotalKurus += tx.amountKurus;
+    const prev = totals.get(tx.category) ?? { totalKurus: 0, count: 0 };
+    totals.set(tx.category, {
+      totalKurus: prev.totalKurus + tx.amountKurus,
+      count: prev.count + 1,
+    });
+  }
+
+  if (grandTotalKurus <= 0) {
+    return [];
+  }
+
+  const items: CategoryBreakdownItem[] = [];
+  for (const [category, stats] of totals.entries()) {
+    items.push({
+      category,
+      totalKurus: stats.totalKurus,
+      count: stats.count,
+      percentage: Math.round((stats.totalKurus / grandTotalKurus) * 100),
+    });
+  }
+
+  items.sort((a, b) => b.totalKurus - a.totalKurus);
+  return items;
+}
+
+/**
+ * Computes active installment plans and remaining debt from currentMonth onward.
+ */
+export function calculateActiveInstallmentsSummary(
+  installments: InstallmentPlanDoc[],
+  transactions: TransactionDoc[],
+  currentMonth: string
+): ActiveInstallmentsSummary {
+  const items: ActiveInstallmentItem[] = [];
+  let totalRemainingKurus = 0;
+
+  for (const plan of installments) {
+    const remainingSlices = transactions
+      .filter(
+        (tx) =>
+          tx.installmentPlanId === plan.id && tx.billingMonth >= currentMonth
+      )
+      .sort((a, b) => a.billingMonth.localeCompare(b.billingMonth));
+
+    if (remainingSlices.length === 0) {
+      continue;
+    }
+
+    const remainingKurus = remainingSlices.reduce(
+      (sum, tx) => sum + tx.amountKurus,
+      0
+    );
+    const firstSlice = remainingSlices[0];
+    const lastSlice = remainingSlices[remainingSlices.length - 1];
+
+    totalRemainingKurus += remainingKurus;
+    items.push({
+      planId: plan.id,
+      title: plan.title,
+      category: plan.category,
+      paidBy: plan.paidBy,
+      remainingCount: remainingSlices.length,
+      totalCount: plan.installmentCount,
+      remainingKurus,
+      monthlyKurus: firstSlice?.amountKurus ?? 0,
+      endMonth: lastSlice?.billingMonth ?? plan.startMonth,
+    });
+  }
+
+  items.sort((a, b) => b.remainingKurus - a.remainingKurus);
+
+  return {
+    activePlanCount: items.length,
+    totalRemainingKurus,
+    items,
+  };
+}
+
+/**
+ * Calculates net TRY kurus added to the wedding pool during a YYYY-MM month.
+ */
+export function calculateMonthlyWeddingContribution(
+  savings: SavingEntryDoc[],
+  billingMonth: string,
+  rates: MarketRates
+): number {
+  let netKurus = 0;
+
+  for (const entry of savings) {
+    if (!entry.date.startsWith(billingMonth)) {
+      continue;
+    }
+    const entryTryKurus = convertAssetToTryKurus(
+      entry.quantity,
+      entry.assetType,
+      rates
+    );
+    netKurus += entry.entryType === 'deposit' ? entryTryKurus : -entryTryKurus;
+  }
+
+  return netKurus;
 }

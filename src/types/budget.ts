@@ -150,3 +150,28 @@ export interface WeddingGoalSummary {
   monthlyMinimumInTargetCurrency: number;
   holdings: Record<AssetType, AssetHoldingSummary>;
 }
+
+export interface CategoryBreakdownItem {
+  category: TransactionCategory;
+  totalKurus: number;
+  percentage: number;
+  count: number;
+}
+
+export interface ActiveInstallmentItem {
+  planId: string;
+  title: string;
+  category: TransactionCategory;
+  paidBy: PaidBy;
+  remainingCount: number;
+  totalCount: number;
+  remainingKurus: number;
+  monthlyKurus: number;
+  endMonth: string;
+}
+
+export interface ActiveInstallmentsSummary {
+  activePlanCount: number;
+  totalRemainingKurus: number;
+  items: ActiveInstallmentItem[];
+}
