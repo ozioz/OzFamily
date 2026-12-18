@@ -48,11 +48,12 @@ export function AppShell() {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <Image
-              src="/logo.png"
+              src="/logo.png?v=2"
               alt={tr.app.name}
               width={36}
               height={36}
               priority
+              unoptimized
               className="h-9 w-9 rounded-xl object-cover ring-2 ring-teal-700/20 shadow-xs shrink-0"
             />
             <div className="min-w-0">

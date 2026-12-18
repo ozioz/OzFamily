@@ -40,6 +40,7 @@ test.describe('OzFamily Mobile PWA Smoke Suite', () => {
     expect(swRes.headers()['service-worker-allowed']).toBe('/');
 
     const iconPaths = [
+      '/logo.png',
       '/apple-touch-icon.png',
       '/icons/icon-192.png',
       '/icons/icon-512.png',

@@ -1,9 +1,9 @@
-const CACHE_NAME = 'ozfamily-shell-v2';
+const CACHE_NAME = 'ozfamily-shell-v3';
 const PRECACHE_URLS = [
   '/',
-  '/logo.png',
-  '/apple-touch-icon.png',
-  '/icons/icon-192.png',
+  '/logo.png?v=2',
+  '/apple-touch-icon.png?v=2',
+  '/icons/icon-192.png?v=2',
 ];
 
 self.addEventListener('install', (event) => {
@@ -60,13 +60,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static assets
+  // Network-first for manifest, logos, and PWA icons so branding updates propagate immediately
   if (
-    url.pathname.startsWith('/_next/static/') ||
-    url.pathname.startsWith('/icons/') ||
+    url.pathname === '/manifest.webmanifest' ||
     url.pathname === '/logo.png' ||
-    url.pathname === '/apple-touch-icon.png'
+    url.pathname === '/apple-touch-icon.png' ||
+    url.pathname.startsWith('/icons/')
   ) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          return response;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  // Stale-while-revalidate for hashed immutable Next.js static bundles
+  if (url.pathname.startsWith('/_next/static/')) {
     event.respondWith(
       caches.match(request).then((cached) => {
         const networkPromise = fetch(request).then((response) => {

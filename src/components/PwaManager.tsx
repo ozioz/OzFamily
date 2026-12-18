@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
 import { tr } from '@/i18n';
 
-const DISMISS_STORAGE_KEY = 'ozfamily_a2hs_dismissed_v1';
+const LEGACY_DISMISS_KEY = 'ozfamily_a2hs_dismissed_v1';
+const SESSION_DISMISS_KEY = 'ozfamily_a2hs_session_dismissed';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -22,20 +23,10 @@ function isStandaloneMode(): boolean {
   );
 }
 
-function isIosSafariBrowser(): boolean {
-  if (typeof window === 'undefined') {
-    return false;
-  }
-  const ua = window.navigator.userAgent;
-  const isIosDevice = /iPhone|iPad|iPod/i.test(ua);
-  const isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua);
-  return isIosDevice && isSafari;
-}
-
 export function PwaManager() {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
-  const [showIosGuide, setShowIosGuide] = useState(false);
+  const [platform, setPlatform] = useState<'ios' | 'android' | null>(null);
   const [isDismissed, setIsDismissed] = useState(true);
 
   useEffect(() => {
@@ -46,7 +37,14 @@ export function PwaManager() {
     if ('serviceWorker' in window.navigator) {
       window.navigator.serviceWorker
         .register('/sw.js', { scope: '/' })
+        .then((reg) => reg.update().catch(() => undefined))
         .catch(() => undefined);
+    }
+
+    try {
+      window.localStorage.removeItem(LEGACY_DISMISS_KEY);
+    } catch {
+      // Ignore storage access errors
     }
 
     if (isStandaloneMode()) {
@@ -54,7 +52,7 @@ export function PwaManager() {
     }
 
     try {
-      if (window.localStorage.getItem(DISMISS_STORAGE_KEY) === '1') {
+      if (window.sessionStorage.getItem(SESSION_DISMISS_KEY) === '1') {
         return;
       }
     } catch {
@@ -63,8 +61,11 @@ export function PwaManager() {
 
     setIsDismissed(false);
 
-    if (isIosSafariBrowser()) {
-      setShowIosGuide(true);
+    const ua = window.navigator.userAgent;
+    if (/iPhone|iPad|iPod/i.test(ua)) {
+      setPlatform('ios');
+    } else if (/Android/i.test(ua)) {
+      setPlatform('android');
     }
 
     const handleBeforeInstall = (event: Event) => {
@@ -74,7 +75,6 @@ export function PwaManager() {
 
     const handleAppInstalled = () => {
       setDeferredPrompt(null);
-      setShowIosGuide(false);
       setIsDismissed(true);
     };
 
@@ -90,9 +90,8 @@ export function PwaManager() {
   const handleDismiss = () => {
     setIsDismissed(true);
     setDeferredPrompt(null);
-    setShowIosGuide(false);
     try {
-      window.localStorage.setItem(DISMISS_STORAGE_KEY, '1');
+      window.sessionStorage.setItem(SESSION_DISMISS_KEY, '1');
     } catch {
       // Ignore storage errors
     }
@@ -104,32 +103,37 @@ export function PwaManager() {
     }
     await deferredPrompt.prompt();
     const choice = await deferredPrompt.userChoice;
+    setDeferredPrompt(null);
     if (choice.outcome === 'accepted') {
-      handleDismiss();
-    } else {
-      setDeferredPrompt(null);
+      setIsDismissed(true);
     }
   };
 
-  if (isDismissed || (!deferredPrompt && !showIosGuide)) {
+  if (isDismissed || (!deferredPrompt && !platform)) {
     return null;
   }
+
+  const isIosBanner = platform === 'ios' && !deferredPrompt;
 
   return (
     <div className="max-w-lg mx-auto px-4 pt-3">
       <div className="rounded-2xl bg-teal-900 text-white px-4 py-3 shadow-sm flex items-center justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0">
-          {deferredPrompt ? (
-            <Download className="h-5 w-5 text-amber-300 shrink-0 mt-0.5" />
-          ) : (
+          {isIosBanner ? (
             <Share className="h-5 w-5 text-amber-300 shrink-0 mt-0.5" />
+          ) : (
+            <Download className="h-5 w-5 text-amber-300 shrink-0 mt-0.5" />
           )}
           <div className="min-w-0">
             <p className="text-xs font-bold">
-              {deferredPrompt ? tr.pwa.androidTitle : tr.pwa.iosTitle}
+              {isIosBanner ? tr.pwa.iosTitle : tr.pwa.androidTitle}
             </p>
             <p className="text-[11px] text-teal-100 leading-snug mt-0.5">
-              {deferredPrompt ? tr.pwa.androidSubtitle : tr.pwa.iosSteps}
+              {isIosBanner
+                ? tr.pwa.iosSteps
+                : deferredPrompt
+                  ? tr.pwa.androidSubtitle
+                  : tr.pwa.androidManualSteps}
             </p>
           </div>
         </div>

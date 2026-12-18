@@ -258,6 +258,8 @@ export const tr = {
   pwa: {
     androidTitle: 'Uygulamayı Telefona Yükle',
     androidSubtitle: 'Ana ekrandan tam ekran ve hızlı erişim için tek dokunuşla kurun.',
+    androidManualSteps:
+      'Sağ üstteki menüden (⋮) “Uygulamayı yükle” veya “Ana ekrana ekle” seçeneğine dokunun.',
     installButton: 'Yükle',
     iosTitle: 'iPhone Ana Ekranına Ekle',
     iosSteps:

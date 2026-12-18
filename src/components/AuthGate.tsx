@@ -23,11 +23,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return (
       <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[#F8F7F4] px-6 text-center">
         <Image
-          src="/logo.png"
+          src="/logo.png?v=2"
           alt={tr.app.name}
           width={64}
           height={64}
           priority
+          unoptimized
           className="h-16 w-16 rounded-2xl object-cover shadow-md mb-4 animate-pulse ring-2 ring-teal-700/20"
         />
         <p className="text-sm font-semibold text-slate-600">{tr.auth.loadingText}</p>
@@ -61,11 +62,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
             </span>
           ) : (
             <Image
-              src="/logo.png"
+              src="/logo.png?v=2"
               alt={tr.app.name}
               width={80}
               height={80}
               priority
+              unoptimized
               className="h-20 w-20 rounded-2xl object-cover shadow-md ring-2 ring-teal-700/20"
             />
           )}
