@@ -1,7 +1,8 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { AlertTriangle, Lock, LogIn, ShieldAlert } from 'lucide-react';
+import Image from 'next/image';
+import { AlertTriangle, LogIn, ShieldAlert } from 'lucide-react';
 import { tr } from '@/i18n';
 import { useAuth } from '@/lib/auth-context';
 
@@ -21,9 +22,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (status === 'loading') {
     return (
       <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[#F8F7F4] px-6 text-center">
-        <div className="h-14 w-14 rounded-2xl bg-teal-700 text-white font-extrabold text-xl flex items-center justify-center shadow-md mb-4 animate-pulse">
-          ÖF
-        </div>
+        <Image
+          src="/logo.png"
+          alt={tr.app.name}
+          width={64}
+          height={64}
+          priority
+          className="h-16 w-16 rounded-2xl object-cover shadow-md mb-4 animate-pulse ring-2 ring-teal-700/20"
+        />
         <p className="text-sm font-semibold text-slate-600">{tr.auth.loadingText}</p>
       </div>
     );
@@ -48,20 +54,21 @@ export function AuthGate({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-[100dvh] flex items-center justify-center bg-[#F8F7F4] px-5 py-8">
       <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-sm border border-slate-200/80 space-y-5">
-        <div className="flex flex-col items-center text-center space-y-2">
-          <span
-            className={`h-14 w-14 rounded-2xl flex items-center justify-center shadow-sm ${
-              isUnauthorized
-                ? 'bg-rose-100 text-rose-700'
-                : 'bg-teal-700 text-white'
-            }`}
-          >
-            {isUnauthorized ? (
+        <div className="flex flex-col items-center text-center space-y-2.5">
+          {isUnauthorized ? (
+            <span className="h-14 w-14 rounded-2xl flex items-center justify-center shadow-sm bg-rose-100 text-rose-700">
               <ShieldAlert className="h-7 w-7" />
-            ) : (
-              <Lock className="h-6 w-6" />
-            )}
-          </span>
+            </span>
+          ) : (
+            <Image
+              src="/logo.png"
+              alt={tr.app.name}
+              width={80}
+              height={80}
+              priority
+              className="h-20 w-20 rounded-2xl object-cover shadow-md ring-2 ring-teal-700/20"
+            />
+          )}
 
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
             {isUnauthorized ? tr.auth.unauthorizedTitle : tr.auth.title}

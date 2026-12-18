@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import {
   AlertCircle,
   ChevronLeft,
@@ -45,10 +46,15 @@ export function AppShell() {
       {/* Top Sticky Header */}
       <header className="sticky top-0 z-20 bg-[#F8F7F4]/95 backdrop-blur-md border-b border-slate-200/70 safe-top px-4 pb-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-teal-700 text-white font-bold text-sm shrink-0">
-              ÖF
-            </span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Image
+              src="/logo.png"
+              alt={tr.app.name}
+              width={36}
+              height={36}
+              priority
+              className="h-9 w-9 rounded-xl object-cover ring-2 ring-teal-700/20 shadow-xs shrink-0"
+            />
             <div className="min-w-0">
               <h1 className="text-base font-bold tracking-tight text-slate-900 truncate">
                 {tr.app.name}

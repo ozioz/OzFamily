@@ -1,5 +1,10 @@
-const CACHE_NAME = 'ozfamily-shell-v1';
-const PRECACHE_URLS = ['/', '/apple-touch-icon.png', '/icons/icon-192.png'];
+const CACHE_NAME = 'ozfamily-shell-v2';
+const PRECACHE_URLS = [
+  '/',
+  '/logo.png',
+  '/apple-touch-icon.png',
+  '/icons/icon-192.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -59,6 +64,7 @@ self.addEventListener('fetch', (event) => {
   if (
     url.pathname.startsWith('/_next/static/') ||
     url.pathname.startsWith('/icons/') ||
+    url.pathname === '/logo.png' ||
     url.pathname === '/apple-touch-icon.png'
   ) {
     event.respondWith(
