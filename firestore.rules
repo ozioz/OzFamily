@@ -2,14 +2,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Replace the placeholder emails below with your 2 real Gmail addresses
-    // before publishing in Firebase Console -> Firestore Database -> Rules.
     function isAllowedSpouse() {
       return request.auth != null
         && request.auth.token.email_verified == true
         && request.auth.token.email in [
           'oguzhannnoz@gmail.com',
-          'spouse2@gmail.com'
+          'ilaydayldzzz@gmail.com'
         ];
     }
 
